@@ -17,6 +17,7 @@ namespace SendaVR.EditorTools
     public static partial class ConstructorMenuSenda
     {
         const string NombreMenuComputador = "Menu computador";
+        static bool menuComputadorSilencioso;   // true = sin el mensaje final (lo usa "Restaurar sonidos")
 
         [MenuItem("Senda.vr/Cuarto/Agregar menú del computador", priority = 25)]
         static void AgregarMenuComputador()
@@ -253,6 +254,7 @@ namespace SendaVR.EditorTools
             int faltan = 0;
             foreach (var n in new[] { "menu_fondo_principal", "parque_fondo_ramon", "parque_tarjeta_ramon", "parque_degradado", "parque_icono_montana" })
                 if (Spr(n) == null) faltan++;
+            if (!menuComputadorSilencioso)
             EditorUtility.DisplayDialog("Senda.vr",
                 "Menú del computador listo en la escena Cuarto.\n\n" +
                 (ubicado ? "" : "⚠ No pude calcular la forma de la pantalla: revisa la posición de \"Menu computador\".\n\n") +

@@ -742,7 +742,7 @@ public class PlayerController : MonoBehaviour
     /// <summary>Inclina la cabeza a un ángulo dado (lo usa el menú del computador al acercarse).</summary>
     public void FijarInclinacion(float grados)
     {
-        pitch = Mathf.Clamp(grados, -maxPitch, maxPitch);
+        pitch = Mathf.Clamp(grados, -limiteMirada, limiteMirada);
         if (playerCamera != null) playerCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
     }
 

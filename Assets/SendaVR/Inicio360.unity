@@ -5084,22 +5084,39 @@ MonoBehaviour:
     brillo: 0.65
     videoEntrada: {fileID: 0}
     continuarEnSegundo: 0
+    sonido: {fileID: 8300000, guid: 79fd19a64d33c8a42a70ffaf8962776f, type: 3}
+    volumenSonido: 0.5
+    sonidoEntrada: {fileID: 0}
+    sonidoBucleDesde: 0
   - pantalla: {fileID: 565392141}
     video: {fileID: 32900000, guid: 7575dfa49fbbc8d4699e78a9e4d57567, type: 3}
-    brillo: 0.9
+    brillo: 1
     videoEntrada: {fileID: 32900000, guid: b37d0813eade3e342948fe87e3498049, type: 3}
     continuarEnSegundo: 7.96
+    sonido: {fileID: 8300000, guid: 25d7869b642bf5c4c88cb6b7f8b882b6, type: 3}
+    volumenSonido: 0.45
+    sonidoEntrada: {fileID: 8300000, guid: d5ce6fe8af4d5044990695ea9365d131, type: 3}
+    sonidoBucleDesde: 1.5
   - pantalla: {fileID: 1883911217}
     video: {fileID: 32900000, guid: 7575dfa49fbbc8d4699e78a9e4d57567, type: 3}
-    brillo: 0.9
+    brillo: 1
     videoEntrada: {fileID: 0}
     continuarEnSegundo: 0
+    sonido: {fileID: 8300000, guid: 25d7869b642bf5c4c88cb6b7f8b882b6, type: 3}
+    volumenSonido: 0.45
+    sonidoEntrada: {fileID: 0}
+    sonidoBucleDesde: 0
   - pantalla: {fileID: 671536179}
     video: {fileID: 32900000, guid: 7575dfa49fbbc8d4699e78a9e4d57567, type: 3}
-    brillo: 0.9
+    brillo: 1
     videoEntrada: {fileID: 0}
     continuarEnSegundo: 0
+    sonido: {fileID: 8300000, guid: 25d7869b642bf5c4c88cb6b7f8b882b6, type: 3}
+    volumenSonido: 0.45
+    sonidoEntrada: {fileID: 0}
+    sonidoBucleDesde: 0
   duracionFundido: 0.35
+  fundidoSonido: 1.2
 --- !u!328 &793017584
 VideoPlayer:
   m_ObjectHideFlags: 0
@@ -6041,6 +6058,7 @@ GameObject:
   - component: {fileID: 922038335}
   - component: {fileID: 922038334}
   - component: {fileID: 922038340}
+  - component: {fileID: 922038341}
   m_Layer: 5
   m_Name: SendaVR_UI
   m_TagString: Untagged
@@ -6184,6 +6202,32 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RaycastTriggerInteraction: 1
+--- !u!114 &922038341
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 922038333}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 24a27201460afe644b19c3465c2c378b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SendaVR.SonidoBotones
+  clic: {fileID: 8300000, guid: 31828331d3ac8fc4ab5f855c4e5e2ecf, type: 3}
+  clicImportante: {fileID: 8300000, guid: 780b656b1c1fbd744ad1d098456799cb, type: 3}
+  error: {fileID: 8300000, guid: 7fc97c749e2536745946a9016593c0ee, type: 3}
+  volumenError: 0.85
+  volumen: 0.8
+  volumenImportante: 0.9
+  variacionTono: 0.03
+  botonesImportantes:
+  - Boton Aceptar terminos
+  - Boton Iniciar sesion
+  - Boton Crear cuenta
+  - Boton Google
+  - Boton Oculus
+  - Boton Apple
 --- !u!1 &939932987
 GameObject:
   m_ObjectHideFlags: 0
@@ -11391,6 +11435,9 @@ MonoBehaviour:
   ayuda: "Mueve el mouse para mirar alrededor  \xB7  Apunta con el punto y haz clic
     para elegir  \xB7  Esc suelta el mouse"
   segundosAyuda: 7
+  escSueltaMouse: 1
+  manejarCursor: 1
+  mostrarPunto: 1
 --- !u!114 &1747838388
 MonoBehaviour:
   m_ObjectHideFlags: 0
