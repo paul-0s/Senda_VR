@@ -43,6 +43,15 @@ namespace SendaVR
             Revisar("Control Izquierdo", false);
             Revisar("Control Derecho", true);
             RevisarLuz();
+            RevisarGorila();
+        }
+
+        void RevisarGorila()
+        {
+            if (!config.modoGorila) return;
+            var jugador = FindAnyObjectByType<PlayerController>();
+            if (jugador == null || jugador.GetComponent<MovimientoGorilaVR>() != null) return;
+            jugador.gameObject.AddComponent<MovimientoGorilaVR>().Iniciar(config, jugador);
         }
 
         // ------------------------------------------------------------------ Escenas sin luces
@@ -407,6 +416,14 @@ namespace SendaVR
             float cierre = Mathf.Lerp(relajado, 1f, grip);
             float objetivoIndice = Mathf.Max(tocaGatillo ? cfg.indiceTocandoGatillo : relajado, Mathf.Lerp(relajado, 1f, gatillo));
             float objetivoPulgar = tocaPulgar ? 1f : relajado;
+
+            if (MovimientoGorilaVR.BastonesActivos)
+            {
+                // Agarrando el bastón: puño cerrado
+                cierre = Mathf.Max(cierre, 0.8f);
+                objetivoIndice = Mathf.Max(objetivoIndice, 0.75f);
+                objetivoPulgar = Mathf.Max(objetivoPulgar, 0.7f);
+            }
 
             if (Sosteniendo())
             {

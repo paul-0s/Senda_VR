@@ -47,5 +47,33 @@ namespace SendaVR
         public float luzPrincipal = 2f;
         [Tooltip("Luz de relleno desde abajo (lux), para que el lado oscuro no quede negro.")]
         public float luzRelleno = 0.7f;
+
+        [Header("Movimiento tipo Gorilla Tag (con bastones de trekking)")]
+        [Tooltip("En VR te mueves empujando el suelo con los bastones, como en Gorilla Tag. Apágalo para volver al joystick.")]
+        public bool modoGorila = true;
+        [Tooltip("Escenas donde NO se usan los bastones (ahí sigue el joystick).")]
+        public string[] escenasSinGorila = { "Cuarto" };
+        [Tooltip("Modelo propio para el bastón (opcional). Debe apuntar hacia -Z, con la mano en el origen.")]
+        public GameObject modeloBaston;
+        [Tooltip("Largo del bastón desde la mano hasta la punta (metros).")]
+        public float largoBaston = 1.15f;
+        [Tooltip("Inclinación del bastón respecto al control (grados). Ajústalo hasta que se sienta natural.")]
+        public float anguloBaston = -30f;
+        [Tooltip("Tamaño de la punta que choca con el mundo (metros).")]
+        public float radioPunta = 0.03f;
+        [Tooltip("Fuerza extra al soltar (Gorilla Tag usa ~1.1).")]
+        public float multiplicadorSalto = 1.1f;
+        [Tooltip("Velocidad máxima del impulso al soltar (m/s).")]
+        public float velocidadMaximaSalto = 6.5f;
+        [Tooltip("Desde esta velocidad (m/s) el empujón se convierte en impulso.")]
+        public float velocidadMinimaImpulso = 0.4f;
+        public float gravedadGorila = 9.81f;
+        [Tooltip("Qué tan rápido frenas al estar en el suelo sin empujar.")]
+        public float friccionSuelo = 4f;
+        [Tooltip("Distancia máxima de la cabeza a la mano (metros). Más lejos, el bastón se suelta.")]
+        public float largoMaximoBrazo = 1.0f;
+        [Tooltip("Sonidos al clavar el bastón. Si está vacío usa los pasos del jugador.")]
+        public AudioClip[] sonidosBaston = new AudioClip[0];
+        [Range(0f, 1f)] public float volumenBaston = 0.6f;
     }
 }

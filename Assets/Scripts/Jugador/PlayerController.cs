@@ -170,6 +170,12 @@ public class PlayerController : MonoBehaviour
     float aterrizajeOffset, aterrizajeVel;
     AudioClip ultimoClip;
 
+    // Otro componente puede mover al jugador en VR (por ejemplo MovimientoGorilaVR, con los bastones).
+    // Si devuelve true, ese frame no se usa el movimiento con joystick ni los pasos.
+    [System.NonSerialized] public System.Func<float, bool> moverExterno;
+    public Vector3 Velocidad { get => velocidad; set => velocidad = value; }
+    public bool EnVR => vrActive;
+
     float CosPendiente => Mathf.Cos(pendienteMaxima * Mathf.Deg2Rad);
     float VelocidadHorizontal => new Vector2(velocidad.x, velocidad.z).magnitude;
 
@@ -357,10 +363,11 @@ public class PlayerController : MonoBehaviour
         }
 
         ActualizarAgachado(dt);
-        Moverse(dt);
+        bool externo = vrActive && moverExterno != null && moverExterno(dt);
+        if (!externo) Moverse(dt);
         if (vrActive) FollowHeadWithCapsule();
 
-        ActualizarPasosYBalanceo(dt);
+        if (!externo) ActualizarPasosYBalanceo(dt);
         AplicarCamara(dt);
     }
 
