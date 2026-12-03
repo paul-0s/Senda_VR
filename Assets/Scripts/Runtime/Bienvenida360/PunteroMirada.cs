@@ -24,6 +24,12 @@ namespace SendaVR
         public float tamNormal = 10f, tamEncima = 22f;
         [TextArea] public string ayuda = "Mueve el mouse para mirar alrededor  ·  Apunta con el punto y haz clic para elegir  ·  Esc suelta el mouse";
         public float segundosAyuda = 7f;
+        [Tooltip("Si es false, Esc no suelta el mouse (lo usa otro script, por ejemplo para volver atrás).")]
+        public bool escSueltaMouse = true;
+        [Tooltip("Si es false, no captura ni suelta el mouse (otro script, como el Jugador, ya lo maneja).")]
+        public bool manejarCursor = true;
+        [Tooltip("Si es false, no dibuja su propio punto (por ejemplo, cuando ya hay una mira en pantalla).")]
+        public bool mostrarPunto = true;
 
         readonly List<RaycastResult> resultados = new List<RaycastResult>();
         PointerEventData ped;
@@ -44,10 +50,31 @@ namespace SendaVR
         {
             if (camara == null) camara = Camera.main;
             CrearInterfaz();
-            if (!EnVR) Capturar(true);
+            if (!EnVR) { if (manejarCursor) Capturar(true); else ModuloUsaMouse(false); }
+            iniciado = true;
         }
 
-        void OnDisable() { Capturar(false); }
+        bool iniciado;
+        GameObject interfaz;
+
+        void OnDestroy() { if (interfaz != null) Destroy(interfaz); }
+
+        void OnEnable()
+        {
+            if (!iniciado) return;   // la primera vez lo hace Start
+            tiempoAyuda = 0f;
+            if (interfaz != null) interfaz.SetActive(true);
+            if (!EnVR) { if (manejarCursor) Capturar(true); else ModuloUsaMouse(false); }
+        }
+
+        void OnDisable()
+        {
+            if (manejarCursor) Capturar(false); else ModuloUsaMouse(true);
+            if (interfaz != null) interfaz.SetActive(false);
+            CambiarEncima(null);
+            if (punto != null) punto.gameObject.SetActive(false);
+            if (grupoAyuda != null) grupoAyuda.alpha = 0f;
+        }
 
         void Capturar(bool si)
         {
@@ -93,11 +120,11 @@ namespace SendaVR
             var mouse = Mouse.current;
             var teclado = Keyboard.current;
 
-            if (teclado != null && teclado.escapeKey.wasPressedThisFrame) Capturar(false);
-            else if (mouse != null && Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame) Capturar(true);
+            if (manejarCursor && escSueltaMouse && teclado != null && teclado.escapeKey.wasPressedThisFrame) Capturar(false);
+            else if (manejarCursor && mouse != null && Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame) Capturar(true);
 
             bool activo = Cursor.lockState == CursorLockMode.Locked;
-            punto.gameObject.SetActive(activo);
+            punto.gameObject.SetActive(activo && mostrarPunto);
 
             // Ayuda que se desvanece
             if (grupoAyuda != null)
@@ -196,8 +223,9 @@ namespace SendaVR
 
         void CrearInterfaz()
         {
+            // Canvas propio en la raíz (si fuera hijo de un canvas en el mundo, no se vería en pantalla)
             var go = new GameObject("Punto de mira (PC)", typeof(Canvas), typeof(CanvasScaler));
-            go.transform.SetParent(transform, false);
+            interfaz = go;
             var c = go.GetComponent<Canvas>();
             c.renderMode = RenderMode.ScreenSpaceOverlay;
             c.sortingOrder = 500;

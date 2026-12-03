@@ -17,7 +17,28 @@ namespace SendaVR.EditorTools
     {
         const string EscenaInicio360 = Raiz + "/Inicio360.unity";
         const string NombreEscenaInicio360 = "Inicio360";
-        const float BrilloBosque = 0.9f;   // entrada y bosque en bucle (antes 0,7: se veía oscuro)
+        const float BrilloBosque = 1f;     // entrada y bosque en bucle sin oscurecer (los videos ya vienen más claros)
+
+        /// <summary>Carga un audio de Audio/ y lo deja "descomprimido al cargar" para que el bucle no tenga cortes.</summary>
+        static AudioClip CargarSonidoBucle(string archivo)
+        {
+            string ruta = Raiz + "/Audio/" + archivo;
+            var clipAudio = AssetDatabase.LoadAssetAtPath<AudioClip>(ruta);
+            if (clipAudio == null) return null;
+            var imp = AssetImporter.GetAtPath(ruta) as AudioImporter;
+            if (imp != null)
+            {
+                var conf = imp.defaultSampleSettings;
+                if (conf.loadType != AudioClipLoadType.DecompressOnLoad)
+                {
+                    conf.loadType = AudioClipLoadType.DecompressOnLoad;
+                    imp.defaultSampleSettings = conf;
+                    imp.SaveAndReimport();
+                    clipAudio = AssetDatabase.LoadAssetAtPath<AudioClip>(ruta);
+                }
+            }
+            return clipAudio;
+        }
 
         [MenuItem("Senda.vr/Inicio VR (360)/Construir escena Inicio360", priority = 10)]
         static void ConstruirInicio360()
@@ -61,6 +82,9 @@ namespace SendaVR.EditorTools
             // Fondo de Términos (degradado hecho en After Effects) y del Login (bosque)
             var clipTerminos = BuscarVideo("fondo_terminos_360");
             var clipEntrada = BuscarVideo("entrada_bosque_360");
+            var sonidoTerminos = CargarSonidoBucle("terminos_ambiente.wav");
+            var sonidoBosque = CargarSonidoBucle("bosque_ambiente.wav");
+            var sonidoEntrada = AssetDatabase.LoadAssetAtPath<AudioClip>(Raiz + "/Audio/entrada_sonido.wav");
             var esferaMR = CrearEsfera360(clipTerminos != null ? clipTerminos : clip, rt, CarpetaVideo + "/Inicio360_Mat.mat",
                                           cam.transform, clipTerminos != null ? 0.65f : 0.7f, out var vp);
             vp.isLooping = true;
@@ -82,7 +106,7 @@ namespace SendaVR.EditorTools
             canvasGO.AddComponent<GraphicRaycaster>();  // mouse (PC)
             AgregarPorNombre(canvasGO, "UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster, Unity.XR.Interaction.Toolkit"); // controles VR (si está XRI)
             var frente = canvasGO.AddComponent<PanelFrente>();
-            frente.distancia = 1.3f;   // se ubica una sola vez al empezar y queda fijo
+            frente.distancia = 1.3f;   // queda fijo; al aparecer una pantalla nueva se pone frente a la mirada si hace falta
             CrearEventSystem(true);
 
             var contenedor = Nuevo("Pantallas", crt);
@@ -112,30 +136,46 @@ namespace SendaVR.EditorTools
             nav.pantallaInicial = terminos;
             nav.pantallas = new PantallaBase[] { terminos, login, paso1, paso2 };
 
+            // Sonido de clic en todos los botones (reemplazar Audio/clic_boton.wav para cambiarlo)
+            var sonidoClic = AssetDatabase.LoadAssetAtPath<AudioClip>(Raiz + "/Audio/clic_boton.wav");
+            var sb = canvasGO.AddComponent<SonidoBotones>();
+            sb.clic = sonidoClic;
+            sb.clicImportante = AssetDatabase.LoadAssetAtPath<AudioClip>(Raiz + "/Audio/clic_importante.wav");
+            sb.error = AssetDatabase.LoadAssetAtPath<AudioClip>(Raiz + "/Audio/error_login.wav");
+
             // El fondo 360 cambia según la pantalla
             var fondos = esferaMR.gameObject.AddComponent<FondoSegunPantalla>();
             fondos.navegador = nav;
             fondos.reglas = new[]
             {
-                new FondoSegunPantalla.Regla { pantalla = terminos, video = clipTerminos != null ? clipTerminos : clip, brillo = clipTerminos != null ? 0.65f : 0.7f },
+                new FondoSegunPantalla.Regla { pantalla = terminos, video = clipTerminos != null ? clipTerminos : clip, brillo = clipTerminos != null ? 0.65f : 0.7f,
+                                               sonido = sonidoTerminos, volumenSonido = 0.5f },
                 // Al aceptar los Términos: animación del bosque abriéndose (9 s) y luego el panel de inicio de sesión.
                 // La entrada termina en el cuadro 198 del bosque en bucle → sigue en el 199 (7,96 s) sin corte.
                 new FondoSegunPantalla.Regla { pantalla = login, video = clip, brillo = BrilloBosque,
-                                               videoEntrada = clipEntrada, continuarEnSegundo = 199f / 25f },
-                new FondoSegunPantalla.Regla { pantalla = paso1, video = clip, brillo = BrilloBosque },
-                new FondoSegunPantalla.Regla { pantalla = paso2, video = clip, brillo = BrilloBosque },
+                                               videoEntrada = clipEntrada, continuarEnSegundo = 199f / 25f,
+                                               sonido = sonidoBosque, volumenSonido = 0.45f,
+                                               sonidoEntrada = sonidoEntrada, sonidoBucleDesde = 1.5f },
+                new FondoSegunPantalla.Regla { pantalla = paso1, video = clip, brillo = BrilloBosque, sonido = sonidoBosque, volumenSonido = 0.45f },
+                new FondoSegunPantalla.Regla { pantalla = paso2, video = clip, brillo = BrilloBosque, sonido = sonidoBosque, volumenSonido = 0.45f },
             };
 
             EditorSceneManager.SaveScene(escena, EscenaInicio360);
 
             // Logo360 → Inicio360
             bool conectado = CambiarSiguienteDe(EscenaLogo360, NombreEscenaInicio360);
+            // Bienvenida360 → (sigue igual) + ambiente de Términos en bucle
+            if (File.Exists(EscenaBienvenida360)) CambiarSiguienteDe(EscenaBienvenida360, SiguienteDeBienvenida());
             AgregarABuild();
 
             EditorUtility.DisplayDialog("Senda.vr",
                 "Escena Inicio360 lista.\n" +
                 (clipTerminos != null ? "Fondo de Términos: fondo_terminos_360 · Fondo del Login: bosque.\n\n"
                                       : "(No encontré fondo_terminos_360.mp4: Términos usa el bosque.)\n\n") +
+                (sonidoClic != null ? (sb.clicImportante != null ? (sb.error != null ? "Sonidos de clic: normal + importantes + error.\n" : "Sonidos de clic: normal + botones importantes (falta Audio/error_login.wav).\n") : "Sonido de clic en los botones (falta Audio/clic_importante.wav).\n") : "(Sin sonido de clic: no encontré Audio/clic_boton.wav)\n") +
+                (sonidoTerminos != null ? "Sonido de ambiente en Términos (en bucle).\n\n" : "(Sin sonido en Términos: no encontré Audio/terminos_ambiente.wav)\n\n") +
+                (sonidoBosque != null ? (sonidoEntrada != null ? "Sonido de la entrada + cascada en bucle.\n\n" : "Sonido de la cascada en bucle (falta Audio/entrada_sonido.wav).\n\n")
+                                      : "(Sin sonido del bosque: no encontré Audio/bosque_ambiente.wav)\n\n") +
                 (clipEntrada != null ? "Entre Términos y el inicio de sesión: animación de entrada al bosque (entrada_bosque_360).\n\n"
                                      : "(No encontré entrada_bosque_360.mp4: se pasa directo al inicio de sesión.)\n\n") +
                 "Recorrido: Logo360 → Inicio360 (Términos, Login) → " + (string.IsNullOrEmpty(login.escenaSiguiente) ? "(nada)" : login.escenaSiguiente) +
@@ -145,6 +185,8 @@ namespace SendaVR.EditorTools
                 "• PC: el mouse mueve la cabeza; apunta con el punto del centro y haz clic para presionar. Esc suelta el mouse.\n" +
                 "• VR (Link): mira alrededor con el visor. Apuntar con los controles se agrega en el siguiente paso.", "OK");
         }
+
+        static string SiguienteDeBienvenida() => File.Exists(EscenaCuarto) ? NombreEscenaCuarto : "";
 
         /// <summary>Abre una escena, cambia "escenaSiguiente" de su Bienvenida360 y la guarda.</summary>
         static bool CambiarSiguienteDe(string rutaEscena, string siguiente)
@@ -158,6 +200,7 @@ namespace SendaVR.EditorTools
                 {
                     b.escenaSiguiente = siguiente;
                     if (b.sonido == null && rutaEscena == EscenaLogo360) AsegurarSonidoLogo(b); // viento del logo
+                    if (rutaEscena == EscenaBienvenida360) AsegurarAmbienteBienvenida(b);       // ambiente de Términos
                     EditorUtility.SetDirty(b);
                     ok = true;
                 }

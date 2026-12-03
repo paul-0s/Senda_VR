@@ -312,6 +312,8 @@ MonoBehaviour:
   fundidoFinal: 0.6
   escenaSiguiente: Inicio360
   sonido: {fileID: 164744911}
+  sonidoInicio: {fileID: 0}
+  musicaDespues: {fileID: 0}
 --- !u!4 &164744913
 Transform:
   m_ObjectHideFlags: 0

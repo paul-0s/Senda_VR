@@ -90,6 +90,7 @@ namespace SendaVR
         void Error(string texto)
         {
             if (mensaje != null) { mensaje.text = texto; mensaje.color = SendaEstilo.Error; }
+            SonidoBotones.ReproducirError();
             StartCoroutine(Sacudir());
         }
 

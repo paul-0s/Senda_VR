@@ -147,7 +147,7 @@ public class PlayerController : MonoBehaviour
         // esté abierta, el jugador no se mueve ni captura el mouse, para poder hacer clic en los botones.
         if (SendaVR.EstadoJugador.Bloqueado)
         {
-            if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
+            if (!SendaVR.EstadoJugador.CursorPropio && (Cursor.lockState != CursorLockMode.None || !Cursor.visible))
             {
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
@@ -225,6 +225,13 @@ public class PlayerController : MonoBehaviour
     }
 
     // ---------------------------------------------------------------- Mouse
+
+    /// <summary>Inclina la cabeza a un ángulo dado (lo usa el menú del computador al acercarse).</summary>
+    public void FijarInclinacion(float grados)
+    {
+        pitch = Mathf.Clamp(grados, -maxPitch, maxPitch);
+        if (playerCamera != null) playerCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+    }
 
     void HandleCursor()
     {

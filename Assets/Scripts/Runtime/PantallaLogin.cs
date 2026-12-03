@@ -101,12 +101,14 @@ namespace SendaVR
             if (correo.Length == 0 || campoContrasena.text.Length == 0)
             {
                 MostrarMensaje("Completa tu correo y contraseña.", true);
+                SonidoBotones.ReproducirError();
                 StartCoroutine(Sacudir());
                 return;
             }
             if (!correo.Contains("@"))
             {
                 MostrarMensaje("Revisa tu correo electrónico.", true);
+                SonidoBotones.ReproducirError();
                 StartCoroutine(Sacudir());
                 return;
             }

@@ -197,6 +197,7 @@ namespace SendaVR.EditorTools
             control.panelTextos = crt;
             control.cabeza = camGO.transform;
             control.escenaSiguiente = File.Exists(EscenaCuarto) ? NombreEscenaCuarto : "";
+            AsegurarAmbienteBienvenida(control);   // mismo ambiente que Términos, en bucle
 
             EditorSceneManager.SaveScene(escena, EscenaBienvenida360);
             AgregarABuild();
@@ -284,6 +285,66 @@ namespace SendaVR.EditorTools
             fuenteSonido.spatialBlend = 0f;   // se escucha igual en ambos oídos
             fuenteSonido.volume = 1f;
             control.sonido = fuenteSonido;
+            EditorUtility.SetDirty(control);
+            return true;
+        }
+
+        /// <summary>Ambiente de la Bienvenida: el mismo de Términos (Audio/terminos_ambiente.wav), en bucle.</summary>
+        static bool AsegurarAmbienteBienvenida(Bienvenida360 control)
+        {
+            string ruta = Raiz + "/Audio/terminos_ambiente.wav";
+            var ambiente = AssetDatabase.LoadAssetAtPath<AudioClip>(ruta);
+            if (ambiente == null || control == null) return false;
+            var imp = AssetImporter.GetAtPath(ruta) as AudioImporter;
+            if (imp != null && imp.defaultSampleSettings.loadType != AudioClipLoadType.DecompressOnLoad)
+            {
+                var conf = imp.defaultSampleSettings;
+                conf.loadType = AudioClipLoadType.DecompressOnLoad;
+                imp.defaultSampleSettings = conf;
+                imp.SaveAndReimport();
+                ambiente = AssetDatabase.LoadAssetAtPath<AudioClip>(ruta);
+            }
+            var fuente = control.sonido != null ? control.sonido : control.GetComponent<AudioSource>();
+            if (fuente == null) fuente = control.gameObject.AddComponent<AudioSource>();
+            fuente.clip = ambiente;
+            fuente.playOnAwake = false;
+            fuente.loop = true;
+            fuente.spatialBlend = 0f;
+            fuente.volume = 0.5f;   // igual que en Términos
+            control.sonido = fuente;
+
+            // Sonido de entrada (una vez, al empezar la Bienvenida)
+            var entrada = AssetDatabase.LoadAssetAtPath<AudioClip>(Raiz + "/Audio/bienvenida_entrada.wav");
+            if (entrada != null)
+            {
+                AudioSource fEntrada = control.sonidoInicio;
+                if (fEntrada == null)
+                    foreach (var f in control.GetComponents<AudioSource>()) if (f != fuente) { fEntrada = f; break; }
+                if (fEntrada == null) fEntrada = control.gameObject.AddComponent<AudioSource>();
+                fEntrada.clip = entrada;
+                fEntrada.playOnAwake = false;
+                fEntrada.loop = false;
+                fEntrada.spatialBlend = 0f;
+                fEntrada.volume = 0.45f;   // el sonido viene fuerte
+                control.sonidoInicio = fEntrada;
+            }
+
+            // Música "ambiente tecnológico", suave, justo después del sonido de entrada
+            var musica = AssetDatabase.LoadAssetAtPath<AudioClip>(Raiz + "/Audio/musica_menu.wav");
+            if (musica != null)
+            {
+                AudioSource fMusica = control.musicaDespues;
+                if (fMusica == null)
+                    foreach (var f in control.GetComponents<AudioSource>())
+                        if (f != fuente && f != control.sonidoInicio) { fMusica = f; break; }
+                if (fMusica == null) fMusica = control.gameObject.AddComponent<AudioSource>();
+                fMusica.clip = musica;
+                fMusica.playOnAwake = false;
+                fMusica.loop = false;
+                fMusica.spatialBlend = 0f;
+                fMusica.volume = 0.25f;   // sutil, de fondo
+                control.musicaDespues = fMusica;
+            }
             EditorUtility.SetDirty(control);
             return true;
         }

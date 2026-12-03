@@ -40,6 +40,10 @@ namespace SendaVR
         public string escenaSiguiente = "Cuarto";
         [Tooltip("Opcional: sonido que parte junto con el video (por ejemplo el viento del logo) y se apaga en el fundido final.")]
         public AudioSource sonido;
+        [Tooltip("Opcional: sonido que suena una vez al empezar (por ejemplo la entrada de la Bienvenida).")]
+        public AudioSource sonidoInicio;
+        [Tooltip("Opcional: música que parte justo cuando termina el sonido de inicio.")]
+        public AudioSource musicaDespues;
 
         InputAction saltar;
         float t;
@@ -84,8 +88,20 @@ namespace SendaVR
                 video.Play();
                 yield return PantallaBase.EsperarPrimerCuadro(video);
             }
-            if (sonido != null && sonido.clip != null) sonido.Play();
+            double dspInicio = AudioSettings.dspTime + 0.03;
+            double finInicio = dspInicio;
+            if (sonidoInicio != null && sonidoInicio.clip != null)
+            {
+                sonidoInicio.PlayScheduled(dspInicio);
+                finInicio = dspInicio + (double)sonidoInicio.clip.samples / sonidoInicio.clip.frequency;
+            }
+            if (musicaDespues != null && musicaDespues.clip != null) musicaDespues.PlayScheduled(finInicio);
             float volumenSonido = sonido != null ? sonido.volume : 0f;
+            if (sonido != null && sonido.clip != null)
+            {
+                if (sonido.loop) sonido.volume = 0f;   // ambiente en bucle: entra suave
+                sonido.Play();
+            }
 
             float inicioReloj = Time.unscaledTime;
             while (!terminando)
@@ -93,6 +109,8 @@ namespace SendaVR
                 // El reloj sigue al video para que logo y textos calcen con el fondo
                 t = video != null && video.isPlaying ? (float)video.time : Time.unscaledTime - inicioReloj;
                 Aplicar(t);
+                if (sonido != null && sonido.loop && sonido.volume < volumenSonido)
+                    sonido.volume = Mathf.MoveTowards(sonido.volume, volumenSonido, volumenSonido * Time.unscaledDeltaTime / 1.2f);
                 if (t >= duracion - 0.05f || (video != null && video.clip != null && !video.isPlaying && t > 1f)) break;
                 if (t > 1f && saltar.WasPressedThisFrame()) break;
                 yield return null;
@@ -103,6 +121,8 @@ namespace SendaVR
             var mat = esfera != null ? esfera.material : null;
             Color desde = mat != null ? mat.color : Color.white;
             float k = 0f;
+            float volumenInicio = sonidoInicio != null ? sonidoInicio.volume : 0f;
+            float volumenMusica = musicaDespues != null ? musicaDespues.volume : 0f;
             var grupoTextos = panelTextos != null ? panelTextos.GetComponent<CanvasGroup>() : null;
             float alfaTextos = grupoTextos != null ? grupoTextos.alpha : 1f;
             while (k < 1f)
@@ -111,6 +131,8 @@ namespace SendaVR
                 if (mat != null) mat.color = Color.Lerp(desde, Color.black, k);
                 if (grupoTextos != null) grupoTextos.alpha = Mathf.Lerp(alfaTextos, 0f, k);
                 if (sonido != null) sonido.volume = Mathf.Lerp(volumenSonido, 0f, k);
+                if (sonidoInicio != null) sonidoInicio.volume = Mathf.Lerp(volumenInicio, 0f, k);
+                if (musicaDespues != null) musicaDespues.volume = Mathf.Lerp(volumenMusica, 0f, k);
                 yield return null;
             }
             if (video != null) video.Stop();

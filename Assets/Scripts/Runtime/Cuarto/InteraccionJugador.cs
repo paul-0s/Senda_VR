@@ -55,6 +55,13 @@ namespace SendaVR
             if (!EstadoJugador.EnVR && Cursor.lockState != CursorLockMode.Locked &&
                 Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) return;
 
+            // El computador abre su menú (zoom a la pantalla) si la escena lo tiene
+            if (apuntado is Computador pcMenu && MenuComputador.Instancia != null)
+            {
+                MenuComputador.Instancia.Abrir();
+                return;
+            }
+
             var ventana = VentanaObjeto.Instancia;
             if (ventana == null) return;
             if (apuntado is ObjetoTomable obj) ventana.Mostrar(obj);
@@ -67,7 +74,9 @@ namespace SendaVR
             if (!Physics.Raycast(rayo, out var hit, alcance, ~0, QueryTriggerInteraction.Collide)) return null;
             var obj = hit.collider.GetComponentInParent<ObjetoTomable>();
             if (obj != null && !obj.Tomado) return obj;
-            return hit.collider.GetComponentInParent<Computador>();
+            var pc = hit.collider.GetComponentInParent<Computador>();
+            if (pc != null && MenuComputador.EnUsoAhora) return null;   // ya estás usando la pantalla: la mira hace de puntero
+            return pc;
         }
 
         void ActualizarInterfaz(bool libre)
@@ -91,7 +100,8 @@ namespace SendaVR
                 string nombre = apuntado is ObjetoTomable o ? o.nombreVisible
                               : apuntado is Computador c ? c.titulo : "";
                 string tecla = EstadoJugador.EnVR ? "Gatillo" : "Clic o E";
-                etiqueta.text = "<b>" + nombre + "</b>\n<size=70%>" + tecla + " para ver</size>";
+                string accion = apuntado is Computador && MenuComputador.Instancia != null ? " para usar" : " para ver";
+                etiqueta.text = "<b>" + nombre + "</b>\n<size=70%>" + tecla + accion + "</size>";
             }
         }
     }

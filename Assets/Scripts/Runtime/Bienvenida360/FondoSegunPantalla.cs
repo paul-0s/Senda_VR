@@ -24,11 +24,19 @@ namespace SendaVR
             public VideoClip videoEntrada;
             [Tooltip("Segundo del video en bucle donde sigue la entrada (para que no se note el corte).")]
             public float continuarEnSegundo;
+            [Tooltip("Opcional: sonido de ambiente en bucle mientras se ve esta pantalla (vacío = silencio).")]
+            public AudioClip sonido;
+            [Range(0f, 1f)] public float volumenSonido = 0.7f;
+            [Tooltip("Opcional: sonido propio del video de entrada. Al terminar sigue el sonido en bucle sin corte.")]
+            public AudioClip sonidoEntrada;
+            [Tooltip("Segundo del sonido en bucle donde sigue el sonido de entrada.")]
+            public float sonidoBucleDesde;
         }
 
         public NavegadorPantallas navegador;
         public Regla[] reglas;
         public float duracionFundido = 0.35f;
+        public float fundidoSonido = 1.2f;
 
         VideoPlayer vp, vpEntrada;
         RenderTexture rtEntrada;
@@ -36,6 +44,8 @@ namespace SendaVR
         Renderer rend;
         Coroutine cambio;
         bool entradaVista;
+        AudioSource fuente;
+        Coroutine cambioSonido;
 
         void Awake()
         {
@@ -73,7 +83,9 @@ namespace SendaVR
         void AlCambiar(PantallaBase p)
         {
             var r = ReglaDe(p);
-            if (r == null || r.video == null) return;
+            if (r == null) return;
+            CambiarSonido(r.sonido, r.volumenSonido);
+            if (r.video == null) return;
             if (vp.clip == r.video) { esfera.FijarBrillo(r.brillo); return; }
             if (cambio != null) StopCoroutine(cambio);
             cambio = StartCoroutine(Cambiar(r));
@@ -108,6 +120,92 @@ namespace SendaVR
             cambio = null;
         }
 
+        // ---------- Sonido de ambiente ----------
+
+        void CambiarSonido(AudioClip clip, float volumen)
+        {
+            if (fuente == null) fuente = CrearFuente();
+            if (fuente.clip == clip) return;
+            if (cambioSonido != null) StopCoroutine(cambioSonido);
+            cambioSonido = StartCoroutine(FundirSonido(clip, volumen));
+        }
+
+        AudioSource CrearFuente()
+        {
+            var f = gameObject.AddComponent<AudioSource>();
+            f.playOnAwake = false;
+            f.loop = true;
+            f.spatialBlend = 0f;
+            return f;
+        }
+
+        IEnumerator ApagarYQuitar(AudioSource f)
+        {
+            float desde = f.volume;
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / (fundidoSonido * 0.6f))
+            {
+                if (f == null) yield break;
+                f.volume = Mathf.Lerp(desde, 0f, t);
+                yield return null;
+            }
+            if (f != null) Destroy(f);
+        }
+
+        /// <summary>
+        /// Sonido de la entrada + bucle programados al mismo reloj de audio: cuando termina el de entrada,
+        /// el bucle parte exactamente en "sonidoBucleDesde" (sin corte).
+        /// </summary>
+        void ProgramarSonidoEntrada(Regla r)
+        {
+            if (cambioSonido != null) { StopCoroutine(cambioSonido); cambioSonido = null; }
+            if (fuente != null && fuente.isPlaying) StartCoroutine(ApagarYQuitar(fuente));
+            else if (fuente != null) Destroy(fuente);
+
+            double inicio = AudioSettings.dspTime + 0.05;
+            var unaVez = gameObject.AddComponent<AudioSource>();
+            unaVez.playOnAwake = false;
+            unaVez.spatialBlend = 0f;
+            unaVez.clip = r.sonidoEntrada;
+            unaVez.volume = r.volumenSonido;
+            unaVez.PlayScheduled(inicio);
+            Destroy(unaVez, r.sonidoEntrada.length + 1f);
+
+            fuente = CrearFuente();
+            fuente.clip = r.sonido;
+            fuente.volume = r.volumenSonido;
+            if (r.sonido != null)
+            {
+                fuente.timeSamples = Mathf.Clamp(Mathf.RoundToInt(r.sonidoBucleDesde * r.sonido.frequency), 0, r.sonido.samples - 1);
+                fuente.PlayScheduled(inicio + (double)r.sonidoEntrada.samples / r.sonidoEntrada.frequency);
+            }
+        }
+
+        IEnumerator FundirSonido(AudioClip clip, float volumen)
+        {
+            // baja el que suena
+            float desde = fuente.volume;
+            if (fuente.isPlaying)
+                for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / (fundidoSonido * 0.6f))
+                {
+                    fuente.volume = Mathf.Lerp(desde, 0f, t);
+                    yield return null;
+                }
+            fuente.Stop();
+            fuente.clip = clip;
+            if (clip == null) { cambioSonido = null; yield break; }
+
+            // sube el nuevo, en bucle
+            fuente.volume = 0f;
+            fuente.Play();
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / fundidoSonido)
+            {
+                fuente.volume = Mathf.Lerp(0f, volumen, t);
+                yield return null;
+            }
+            fuente.volume = volumen;
+            cambioSonido = null;
+        }
+
         /// <summary>Lo llama el navegador entre ocultar una pantalla y mostrar la siguiente.</summary>
         IEnumerator AntesDeMostrar(PantallaBase destino)
         {
@@ -115,6 +213,7 @@ namespace SendaVR
             if (r == null || r.videoEntrada == null || r.video == null || entradaVista) yield break;
             entradaVista = true;
             if (cambio != null) { StopCoroutine(cambio); cambio = null; }
+            if (r.sonidoEntrada == null) CambiarSonido(r.sonido, r.volumenSonido);   // sin sonido de entrada: cambia directo
 
             var mat = rend.material;
             var rtPrincipal = vp.targetTexture;
@@ -142,6 +241,7 @@ namespace SendaVR
             while (!vpEntrada.isPrepared && Time.unscaledTime < limite) yield return null;
 
             vpEntrada.Play();
+            if (r.sonidoEntrada != null) ProgramarSonidoEntrada(r);
             yield return PantallaBase.EsperarPrimerCuadro(vpEntrada);
             mat.mainTexture = rtEntrada;
             vp.Stop();
