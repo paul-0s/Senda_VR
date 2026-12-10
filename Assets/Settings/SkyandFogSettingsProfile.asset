@@ -158,7 +158,7 @@ MonoBehaviour:
   active: 1
   indirectDiffuseLightingMultiplier:
     m_OverrideState: 1
-    m_Value: 0.3
+    m_Value: 1.62
   indirectDiffuseLightingLayers:
     m_OverrideState: 0
     m_Value: 65535
@@ -323,7 +323,7 @@ MonoBehaviour:
     m_Value: {r: 0.43614277, g: 0.71328336, b: 0.764151, a: 1}
   maxFogDistance:
     m_OverrideState: 1
-    m_Value: 5000
+    m_Value: 565.53
   mipFogMaxMip:
     m_OverrideState: 0
     m_Value: 0.5
@@ -335,19 +335,19 @@ MonoBehaviour:
     m_Value: 1000
   baseHeight:
     m_OverrideState: 1
-    m_Value: 8.83
+    m_Value: -28.3
   maximumHeight:
     m_OverrideState: 1
-    m_Value: 55.1
+    m_Value: 217.24
   meanFreePath:
-    m_OverrideState: 0
-    m_Value: 206.8
+    m_OverrideState: 1
+    m_Value: 110.2
   enableVolumetricFog:
     m_OverrideState: 1
     m_Value: 1
   albedo:
     m_OverrideState: 1
-    m_Value: {r: 0.75538445, g: 0.85019857, b: 0.9150943, a: 1}
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
   globalLightProbeDimmer:
     m_OverrideState: 0
     m_Value: 1
@@ -489,8 +489,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.RenderPipelines.HighDefinition.Runtime::UnityEngine.Rendering.HighDefinition.HDRISky
   active: 1
   rotation:
-    m_OverrideState: 0
-    m_Value: 0
+    m_OverrideState: 1
+    m_Value: 284
   skyIntensityMode:
     m_OverrideState: 1
     m_Value: 1
@@ -502,13 +502,13 @@ MonoBehaviour:
     m_Value: 1
   upperHemisphereLuxValue:
     m_OverrideState: 1
-    m_Value: 2.052035
+    m_Value: 2.1373262
   upperHemisphereLuxColor:
     m_OverrideState: 1
-    m_Value: {x: 0.43172124, y: 0.44948643, z: 0.5}
+    m_Value: {x: 0.48003885, y: 0.5, z: 0.49053484}
   desiredLuxValue:
     m_OverrideState: 1
-    m_Value: 38605
+    m_Value: 40000
   updateMode:
     m_OverrideState: 0
     m_Value: 0
@@ -533,7 +533,7 @@ MonoBehaviour:
     m_Value: 1
   hdriSky:
     m_OverrideState: 1
-    m_Value: {fileID: 8900000, guid: 357f74b13a347b146a95132ba38fe47d, type: 3}
+    m_Value: {fileID: 8900000, guid: 3b5d67736d7b8ad4f8da4d58eaef0b98, type: 3}
   distortionMode:
     m_OverrideState: 0
     m_Value: 1
@@ -623,13 +623,13 @@ MonoBehaviour:
     m_Value: 0
   intensity:
     m_OverrideState: 1
-    m_Value: 2.3
+    m_Value: 2.04
   directLightingStrength:
     m_OverrideState: 1
     m_Value: 0
   radius:
     m_OverrideState: 1
-    m_Value: 3.1
+    m_Value: 1
   spatialBilateralAggressiveness:
     m_OverrideState: 0
     m_Value: 0.15
