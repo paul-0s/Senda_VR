@@ -22,9 +22,19 @@ namespace SendaVR
     [DisallowMultipleComponent]
     public class NPCCaminante : MonoBehaviour
     {
-        [Header("Ruta (va y vuelve)")]
-        [Tooltip("Puntos del camino, en orden. El NPC va del primero al último y vuelve.")]
+        public enum ModoRuta
+        {
+            [InspectorName("Va y vuelve todo el rato")] IdaYVuelta,
+            [InspectorName("Quieto, y se va al terminar de hablar")] IrseDespuesDeHablar
+        }
+
+        [Header("Ruta")]
+        [Tooltip("Va y vuelve: camina por la ruta todo el rato.\nIrse después de hablar: se queda quieto; cuando terminas de hablarle, recorre la ruta una vez y se va.")]
+        public ModoRuta modoRuta = ModoRuta.IdaYVuelta;
+        [Tooltip("Puntos del camino, en orden. Sin puntos, el NPC se queda quieto.")]
         public Transform[] puntos;
+        [Tooltip("Solo en \"se va al terminar de hablar\": desaparecer al llegar al último punto.")]
+        public bool desaparecerAlFinal = true;
         public float velocidad = 1.2f;
         [Tooltip("Qué tan rápido gira en las curvas (grados por segundo).")]
         public float velocidadGiro = 240f;
@@ -37,6 +47,10 @@ namespace SendaVR
 
         [Header("Diálogo")]
         public string nombre = "Caminante";
+        [Tooltip("Lo que dice el aviso: \"Hablar\" para personas, \"Leer\" para un tótem o un cartel, etc.")]
+        public string textoAccion = "Hablar";
+        [Tooltip("Girarse hacia el jugador mientras habla (desmárcalo para un tótem o un cartel).")]
+        public bool mirarAlJugador = true;
         [TextArea(2, 5)]
         public string[] lineas =
         {
@@ -49,6 +63,11 @@ namespace SendaVR
         [Tooltip("Sonido corto que suena mientras habla (opcional).")]
         public AudioClip sonidoVoz;
         [Range(0f, 1f)] public float volumenVoz = 0.5f;
+
+        [Header("Dónde se muestra el texto")]
+        [Tooltip("Solo en PC. Activado: el diálogo sale en la pantalla, como subtítulos.\n" +
+                 "Desactivado: sale flotando sobre el NPC. En VR siempre sale flotando sobre el NPC.")]
+        public bool textoEnPantalla = true;
 
         [Header("Interacción")]
         [Tooltip("Desde qué distancia se le puede hablar (metros).")]
@@ -69,6 +88,24 @@ namespace SendaVR
         int sentido = 1;
         float esperando;
         bool hablando;
+        bool seVa;   // en modo "se va al terminar de hablar": ya está yéndose
+
+        /// <summary>¿Está mostrando un diálogo ahora?</summary>
+        public bool Hablando => hablando;
+
+        /// <summary>Si tiene texto, el aviso sobre el NPC muestra esto (y se ve aunque no lo estés mirando).
+        /// Lo usa por ejemplo NPCPortero para mostrar "Escaneando...".</summary>
+        [System.NonSerialized] public string avisoForzado;
+
+        /// <summary>Hace que el NPC diga estas líneas ahora mismo (las reemplaza en "Lineas").</summary>
+        public void Decir(params string[] nuevas)
+        {
+            if (nuevas == null || nuevas.Length == 0) return;
+            lineas = nuevas;
+            hablando = false;
+            EmpezarDialogo();
+            enfocado = this;
+        }
         int linea;
         float letras;
         int letrasSonadas;
@@ -108,7 +145,8 @@ namespace SendaVR
 
         void Start()
         {
-            if (puntos != null && puntos.Length > 0) indice = PuntoMasCercano();
+            if (puntos != null && puntos.Length > 0)
+                indice = modoRuta == ModoRuta.IdaYVuelta ? PuntoMasCercano() : 0;
             voz = gameObject.AddComponent<AudioSource>();
             voz.playOnAwake = false;
             voz.spatialBlend = 1f;
@@ -134,14 +172,14 @@ namespace SendaVR
             {
                 // Si te alejas mucho, se corta la conversación
                 if (cam == null || (cam.transform.position - transform.position).magnitude > distanciaHablar * 2f)
-                    TerminarDialogo();
+                    TerminarDialogo(false);
                 else
                 {
-                    MirarA(cam.transform.position, Time.deltaTime);
+                    if (mirarAlJugador) MirarA(cam.transform.position, Time.deltaTime);
                     EscribirLetras();
                 }
             }
-            else
+            else if (modoRuta == ModoRuta.IdaYVuelta || seVa)
             {
                 Caminar(Time.deltaTime);
             }
@@ -182,6 +220,12 @@ namespace SendaVR
 
         void SiguientePunto()
         {
+            if (modoRuta == ModoRuta.IrseDespuesDeHablar)
+            {
+                if (indice + 1 >= puntos.Length) Llegar();
+                else indice++;
+                return;
+            }
             if (puntos.Length == 1) return;
             int siguiente = indice + sentido;
             if (siguiente >= puntos.Length || siguiente < 0)
@@ -191,6 +235,14 @@ namespace SendaVR
                 esperando = esperaEnExtremos;
             }
             indice = Mathf.Clamp(siguiente, 0, puntos.Length - 1);
+        }
+
+        // Modo "se va": llegó al último punto
+        void Llegar()
+        {
+            seVa = false;
+            puntos = new Transform[0];   // se queda quieto donde llegó
+            if (desaparecerAlFinal) gameObject.SetActive(false);
         }
 
         int PuntoMasCercano()
@@ -245,6 +297,7 @@ namespace SendaVR
             float mejor = float.MaxValue;
             foreach (var npc in todos)
             {
+                if (npc.seVa) continue;   // ya se está yendo: no se le puede hablar
                 Vector3 centro = npc.transform.position + Vector3.up * (npc.alturaPanel * 0.5f);
                 Vector3 hacia = centro - ojo;
                 float dist = hacia.magnitude;
@@ -277,11 +330,14 @@ namespace SendaVR
             linea++;
             letras = 0f;
             letrasSonadas = 0;
-            if (linea >= lineas.Length) TerminarDialogo();
+            if (linea >= lineas.Length) TerminarDialogo(true);
         }
 
-        void TerminarDialogo()
+        // completo = llegó a la última línea (no se cortó porque te alejaste)
+        void TerminarDialogo(bool completo = false)
         {
+            if (completo && hablando && modoRuta == ModoRuta.IrseDespuesDeHablar && puntos != null && puntos.Length > 0)
+                seVa = true;
             hablando = false;
             linea = 0;
             if (panelDialogo != null) panelDialogo.SetActive(false);
@@ -306,7 +362,31 @@ namespace SendaVR
 
         void ActualizarUI(Camera cam, bool bloqueado)
         {
-            bool mostrarAviso = !hablando && !bloqueado && enfocado == this;
+            bool forzado = !string.IsNullOrEmpty(avisoForzado);
+            bool mostrarAviso = !hablando && !bloqueado && (enfocado == this || forzado);
+
+            // En PC el texto sale en la pantalla; en VR sigue flotando sobre el NPC
+            if (textoEnPantalla && !MostrarSoloEnVR.VisorActivo())
+            {
+                if (canvas != null) canvas.gameObject.SetActive(false);
+                if (!hablando && !mostrarAviso) return;
+                string botonP = "E";
+                if (hablando && linea < lineas.Length)
+                {
+                    string actualP = lineas[linea];
+                    bool ultimaP = linea == lineas.Length - 1;
+                    string pieP = letras < actualP.Length ? "" : ultimaP ? $"[{botonP}] Cerrar" : $"[{botonP}] Siguiente ▸";
+                    DialogoPantalla.Enviar(null, nombre, actualP, Mathf.FloorToInt(letras), pieP);
+                }
+                else if (mostrarAviso)
+                {
+                    string accion = textoAccion == "Hablar" ? $"Hablar con {nombre}" : textoAccion;
+                    string avisoP = forzado ? avisoForzado : $"{accion}  [{botonP}]";
+                    DialogoPantalla.Enviar(avisoP, null, null, 0, null);
+                }
+                return;
+            }
+
             if (!hablando && !mostrarAviso)
             {
                 if (canvas != null) canvas.gameObject.SetActive(false);
@@ -320,7 +400,7 @@ namespace SendaVR
 
             bool vr = MostrarSoloEnVR.VisorActivo();
             string boton = vr ? "Gatillo" : "E";
-            if (mostrarAviso) textoAviso.text = $"Hablar  [{boton}]";
+            if (mostrarAviso) textoAviso.text = forzado ? avisoForzado : $"{textoAccion}  [{boton}]";
             if (hablando && linea < lineas.Length)
             {
                 textoNombre.text = nombre;
@@ -361,7 +441,7 @@ namespace SendaVR
             if (fuente == null) fuente = TMP_Settings.defaultFontAsset;
 
             // Aviso "Hablar [E]"
-            panelAviso = Panel(rt, "Aviso", new Vector2(300f, 70f), new Vector2(0f, -100f), new Color(0f, 0f, 0f, 0.65f), encima);
+            panelAviso = Panel(rt, "Aviso", new Vector2(440f, 70f), new Vector2(0f, -100f), new Color(0f, 0f, 0f, 0.65f), encima);
             textoAviso = Texto(panelAviso.transform, fuente, 34f, FontStyles.Bold, TextAlignmentOptions.Center, Vector4.zero);
 
             // Diálogo
