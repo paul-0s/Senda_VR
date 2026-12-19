@@ -27,11 +27,31 @@ namespace SendaVR
             descripcion = TextosObjetos.Descripcion(tipo);
         }
 
+        /// <summary>False mientras falte guardar la mochila (es la tarea principal).</summary>
+        public bool PuedeGuardarse => Inventario.Instancia == null || Inventario.Instancia.PuedeGuardar(tipo);
+
+        public const string AvisoMochilaPrimero = "Primero guarda la mochila: ahí llevarás todo lo demás.";
+
         public void Tomar()
         {
             if (Tomado) return;
+            if (!PuedeGuardarse)
+            {
+                // Todavía no hay mochila: el objeto se queda en el cuarto
+                Inventario.Instancia.Avisar(AvisoMochilaPrimero, 3.5f);
+                var cuerpo = GetComponent<Rigidbody>();
+                if (cuerpo != null) cuerpo.isKinematic = false; // en VR: que caiga si lo soltaste en el aire
+                return;
+            }
             Tomado = true;
             if (Inventario.Instancia != null) Inventario.Instancia.Agregar(tipo);
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Lo usa el inventario al volver del sendero: el objeto ya está en la mochila.</summary>
+        public void MarcarGuardado()
+        {
+            Tomado = true;
             gameObject.SetActive(false);
         }
     }

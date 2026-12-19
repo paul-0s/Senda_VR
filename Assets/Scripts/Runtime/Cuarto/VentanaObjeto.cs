@@ -3,6 +3,8 @@ using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -33,10 +35,17 @@ namespace SendaVR
         [Header("Vista del objeto")]
         public float velocidadGiro = 30f;
         public Color fondoVista = new Color(0.17f, 0.17f, 0.17f, 1f);
+        [Tooltip("Intensidad de la luz que ilumina el objeto en la ventana. Antes era 3 (se veía quemado). Se puede ajustar en Play.")]
+        public float intensidadLuz = 0.8f;
+        [Tooltip("Ajuste de exposición de la vista (en pasos EV). Más negativo = más oscuro.")]
+        public float exposicionVista = -2f;
+        VolumeProfile perfilVista;
 
         bool abierta;
         float ignorarHasta;
         System.Action accionPrincipal;
+        System.Action alCerrar;
+        Light luzVista;
         InputAction principal, cerrar;
 
         // Estudio de fotos: un lugar lejano con su propia cámara que dibuja el objeto en la ventana
@@ -50,6 +59,16 @@ namespace SendaVR
         {
             Instancia = this;
             adaptable = GetComponent<CanvasAdaptable>();
+
+            // El título va en una sola línea (se achica si es largo) para no chocar con la línea naranja
+            if (titulo != null)
+            {
+                titulo.textWrappingMode = TextWrappingModes.NoWrap;
+                titulo.enableAutoSizing = true;
+                titulo.fontSizeMax = titulo.fontSize > 0f ? titulo.fontSize : 44f;
+                titulo.fontSizeMin = 26f;
+                titulo.overflowMode = TextOverflowModes.Ellipsis;
+            }
 
             principal = new InputAction("Principal", InputActionType.Button);
             principal.AddBinding("<Keyboard>/e");
@@ -81,17 +100,40 @@ namespace SendaVR
             if (abierta) EstadoJugador.CerrarVentana();
             if (texturaVista != null) texturaVista.Release();
             if (estudio != null) Destroy(estudio.gameObject);
+            if (perfilVista != null) Destroy(perfilVista);
         }
 
         // ------------------------------------------------------------ abrir
 
         public void Mostrar(ObjetoTomable objeto)
         {
+            if (!objeto.PuedeGuardarse)
+            {
+                // La mochila es la tarea principal: se puede mirar el objeto, pero no guardarlo todavía
+                Abrir(objeto.gameObject, objeto.nombreVisible, objeto.descripcion +
+                      "\n\n<color=#F17E07><b>" + ObjetoTomable.AvisoMochilaPrimero + "</b></color>");
+                ConfigurarPrincipal(null, null);
+                ayuda.text = EstadoJugador.EnVR ? "Botón B: cerrar" : "Esc: cerrar";
+                return;
+            }
             Abrir(objeto.gameObject, objeto.nombreVisible, objeto.descripcion);
             ConfigurarPrincipal("Guardar en la mochila", () => { objeto.Tomar(); Cerrar(); });
             ayuda.text = EstadoJugador.EnVR
                 ? "Gatillo derecho: guardar   ·   Botón B: cerrar"
                 : "E: guardar   ·   Esc: cerrar";
+        }
+
+        /// <summary>
+        /// Ventana de mensaje (por ejemplo, la introducción del cuarto). Si se pasa un objeto,
+        /// se muestra girando en la vista. Al cerrarla, con el botón o con Esc, se llama a alCerrarVentana.
+        /// </summary>
+        public void MostrarMensaje(string tituloMensaje, string texto, string textoBoton, GameObject vistaDe, System.Action alCerrarVentana)
+        {
+            Abrir(vistaDe, tituloMensaje, texto);
+            alCerrar = alCerrarVentana;
+            ConfigurarPrincipal(textoBoton, Cerrar);
+            if (botonCerrar != null) botonCerrar.gameObject.SetActive(false);
+            ayuda.text = EstadoJugador.EnVR ? "Gatillo derecho: " + textoBoton.ToLower() : "E o Enter: " + textoBoton.ToLower();
         }
 
         public void Mostrar(Computador pc)
@@ -127,9 +169,13 @@ namespace SendaVR
 
         void Abrir(GameObject origen, string nombre, string texto)
         {
+            alCerrar = null;
+            if (botonCerrar != null) botonCerrar.gameObject.SetActive(true);
             titulo.text = nombre;
             descripcion.text = texto;
-            PrepararVista(origen);
+            if (vista != null) vista.enabled = origen != null;
+            if (origen != null) PrepararVista(origen);
+            else if (clon != null) { Destroy(clon); clon = null; }
 
             if (!abierta) EstadoJugador.AbrirVentana();
             abierta = true;
@@ -149,6 +195,9 @@ namespace SendaVR
             StopAllCoroutines();
             StartCoroutine(Animar(false));
             EstadoJugador.CerrarVentana();
+            var accion = alCerrar;
+            alCerrar = null;
+            accion?.Invoke();
         }
 
         void IrAlSendero(Computador pc)
@@ -168,6 +217,8 @@ namespace SendaVR
         void Update()
         {
             if (!abierta) return;
+            if (luzVista != null) luzVista.intensity = intensidadLuz;
+            if (perfilVista != null && perfilVista.TryGet<Exposure>(out var ex)) ex.compensation.value = exposicionVista;
             if (giro != null) giro.Rotate(0f, velocidadGiro * Time.unscaledDeltaTime, 0f, Space.World);
             if (Time.unscaledTime < ignorarHasta) return;
             if (cerrar.WasPressedThisFrame()) Cerrar();
@@ -220,9 +271,25 @@ namespace SendaVR
             var luz = new GameObject("Luz vista").AddComponent<Light>();
             luz.type = LightType.Point;
             luz.range = 6f;
-            luz.intensity = 3f;
+            luz.intensity = intensidadLuz;
+            luzVista = luz;
             luz.transform.SetParent(estudio, false);
             luz.transform.localPosition = new Vector3(-1.2f, 1.5f, -1.8f);
+
+            // El estudio está a oscuras: la exposición automática de HDRP lo aclaraba demasiado
+            // y el objeto se veía quemado. Un volumen local solo aquí baja la exposición.
+            var volumen = new GameObject("Exposicion vista").AddComponent<Volume>();
+            volumen.transform.SetParent(estudio, false);
+            volumen.isGlobal = false;
+            volumen.priority = 100f;
+            var caja = volumen.gameObject.AddComponent<BoxCollider>();
+            caja.isTrigger = true;
+            caja.size = Vector3.one * 8f;
+            perfilVista = ScriptableObject.CreateInstance<VolumeProfile>();
+            var exposicion = perfilVista.Add<Exposure>(false); // false: solo cambia la compensación, no el modo de exposición
+            exposicion.compensation.overrideState = true;
+            exposicion.compensation.value = exposicionVista;
+            volumen.sharedProfile = perfilVista;
 
             vista.texture = texturaVista;
         }
