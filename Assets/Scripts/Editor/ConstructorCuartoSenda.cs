@@ -22,7 +22,7 @@ namespace SendaVR.EditorTools
         const string EscenaCuarto = Raiz + "/Cuarto.unity";
         const string EscenaMenu = Raiz + "/Menu.unity";
         const string NombreEscenaCuarto = "Cuarto";
-        const float AlturaOjos = 1.5f;
+        const float AlturaOjos = 1.35f; // antes 1.5: la cámara quedaba casi tocando el techo
 
         // Palabras para reconocer cada objeto por su nombre en Blender (sin tildes, en minúsculas)
         static readonly Dictionary<TipoObjeto, string[]> Claves = new Dictionary<TipoObjeto, string[]>

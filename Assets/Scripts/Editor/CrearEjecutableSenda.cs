@@ -32,6 +32,17 @@ namespace SendaVR.EditorTools
                 return;
             }
 
+            // Shaders de URP en un proyecto HDRP hacen que Unity se quede sin memoria y se cierre al exportar.
+            RevisarShadersURP.Revisar(true, out string informeURP);
+            if (RevisarShadersURP.QuedanShadersURP(out string quedan))
+            {
+                EditorUtility.DisplayDialog("Senda.vr",
+                    "No exporté para evitar que Unity se cierre: las escenas todavía usan shaders de URP (" + quedan + ").\n\n" +
+                    informeURP + "\nRevisa la Console para ver qué materiales eran.", "OK");
+                return;
+            }
+            if (informeURP.Length > 0) Debug.Log("[Senda.vr] Antes de exportar:\n" + informeURP);
+
             string carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "SendaVR_Ejecutable");
             string exe = Path.Combine(carpeta, "SendaVR.exe");
 
