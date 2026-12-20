@@ -25,3 +25,22 @@ MonoBehaviour:
   indiceTocandoGatillo: 0.3
   velocidadDedos: 18
   cierreAlSostener: 0.7
+  iluminarEnEscenasSinLuz: 1
+  luzPrincipal: 2
+  luzRelleno: 0.7
+  modoGorila: 1
+  escenasSinGorila:
+  - Cuarto
+  modeloBaston: {fileID: 0}
+  largoBaston: 1.4
+  anguloBaston: -100
+  suavizadoBaston: 10
+  radioPunta: 0.03
+  multiplicadorSalto: 1.1
+  velocidadMaximaSalto: 6.5
+  velocidadMinimaImpulso: 0.4
+  gravedadGorila: 9.81
+  friccionSuelo: 4
+  largoMaximoBrazo: 1
+  sonidosBaston: []
+  volumenBaston: 0.6

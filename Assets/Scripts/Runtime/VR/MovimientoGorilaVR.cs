@@ -17,6 +17,12 @@ namespace SendaVR
         /// <summary>¿Se están usando los bastones ahora? (la mano lo usa para cerrar el puño).</summary>
         public static bool BastonesActivos { get; private set; }
 
+        /// <summary>Lo que llevas en las manos. Se elige con el menú del botón Y (MenuEquipoVR).</summary>
+        public enum Equipo { Mano, Bastones }
+        public static Equipo EquipoActual = Equipo.Bastones;
+
+        public Camera Camara => jugador != null ? jugador.playerCamera : null;
+
         class Baston
         {
             public string nombreControl;
@@ -31,6 +37,11 @@ namespace SendaVR
             public Vector3 normal = Vector3.up;
             public Vector3 ultimaPunta;
             public float ultimoGolpe;
+            public Collider colliderTocado;
+            public AudioClip ultimoClip;
+
+            public Quaternion rotacionSuave;   // inclinación suavizada, relativa al jugador
+            public bool suaveIniciado;
         }
 
         ConfigManosVR cfg;
@@ -60,22 +71,29 @@ namespace SendaVR
             bastones = new[] { izquierdo, derecho };
             delegado = Mover;
             jugador.moverExterno = delegado;
+            if (GetComponent<MenuEquipoVR>() == null) gameObject.AddComponent<MenuEquipoVR>().Iniciar(this);
+            Application.onBeforeRender += AlRenderizar;
         }
 
         void OnDestroy()
         {
+            Application.onBeforeRender -= AlRenderizar;
             if (jugador != null && jugador.moverExterno == delegado) jugador.moverExterno = null;
             BastonesActivos = false;
             if (materialTubo != null) Destroy(materialTubo);
             if (materialMango != null) Destroy(materialMango);
         }
 
-        bool Usable()
+        /// <summary>¿Se pueden usar bastones en esta escena? (VR, modo activado y escena no excluida).</summary>
+        public bool Permitido()
         {
             if (cfg == null || jugador == null || !cfg.modoGorila || !jugador.EnVR) return false;
             if (cfg.escenasSinGorila != null && Array.IndexOf(cfg.escenasSinGorila, gameObject.scene.name) >= 0) return false;
             return true;
         }
+
+        // Con "mano sola" elegida, el jugador vuelve al joystick.
+        bool Usable() => Permitido() && EquipoActual == Equipo.Bastones;
 
         void Update()
         {
@@ -104,6 +122,14 @@ namespace SendaVR
 
             Transform t = jugador.transform;
 
+            // Suavizar la inclinación de los bastones (quita el temblor de la mano,
+            // que en la punta de un bastón de más de un metro se nota mucho).
+            foreach (var b in bastones)
+            {
+                if (reiniciar) b.suaveIniciado = false;
+                Suavizar(b, dt);
+            }
+
             // Al empezar, o si giraste con el joystick, los bastones se sueltan
             // (si no, el giro se interpretaría como un empujón enorme).
             if (reiniciar || Quaternion.Angle(t.rotation, rotacionAnterior) > 0.5f)
@@ -124,19 +150,22 @@ namespace SendaVR
                 if (!b.tocando)
                 {
                     Vector3 movimiento = actual - b.ultimaPunta;
-                    if (Lanzar(b.ultimaPunta, movimiento, out Vector3 punto, out Vector3 normal))
+                    if (Lanzar(b.ultimaPunta, movimiento, out Vector3 punto, out Vector3 normal, out Collider tocado))
                     {
                         b.tocando = true;
                         b.ancla = punto;
                         b.normal = normal;
+                        b.colliderTocado = tocado;
                         Golpe(b, movimiento.magnitude / dt);
                     }
-                    else if (Solapa(actual))
+                    else if (Solapa(actual, out Collider dentro))
                     {
                         // La punta ya estaba dentro de algo: se queda donde estaba
                         b.tocando = true;
                         b.ancla = b.ultimaPunta;
                         b.normal = Vector3.up;
+                        b.colliderTocado = dentro;
+                        Golpe(b, movimiento.magnitude / dt);
                     }
                 }
                 if (b.tocando)
@@ -203,14 +232,56 @@ namespace SendaVR
             }
 
             jugador.Velocidad = velocidad;   // por si se vuelve al joystick, conserva el impulso
+            foreach (var b in bastones) AplicarVisual(b);
             return true;
         }
 
-        Vector3 Punta(Baston b) => b.raiz.TransformPoint(0f, 0f, -b.largoConstruido);
+        // ================================================================== Suavizado
 
-        bool Lanzar(Vector3 origen, Vector3 movimiento, out Vector3 punto, out Vector3 normal)
+        void Suavizar(Baston b, float dt)
+        {
+            Quaternion objetivo = Quaternion.Inverse(jugador.transform.rotation) * b.control.rotation
+                                  * Quaternion.Euler(cfg.anguloBaston, 0f, 0f);
+            if (!b.suaveIniciado)
+            {
+                b.rotacionSuave = objetivo;
+                b.suaveIniciado = true;
+                return;
+            }
+            float k = 1f - Mathf.Exp(-Mathf.Max(0.5f, cfg.suavizadoBaston) * dt);
+            b.rotacionSuave = Quaternion.Slerp(b.rotacionSuave, objetivo, k);
+        }
+
+        Quaternion RotacionBaston(Baston b) => jugador.transform.rotation * b.rotacionSuave;
+
+        // Dibuja el bastón con la inclinación suavizada; si está clavado, apunta justo a donde se clavó.
+        void AplicarVisual(Baston b)
+        {
+            if (b.raiz == null || b.control == null || !b.suaveIniciado) return;
+            Quaternion r = RotacionBaston(b);
+            if (b.tocando)
+            {
+                Vector3 haciaAncla = b.ancla - b.control.position;
+                if (haciaAncla.sqrMagnitude > 0.01f)
+                    r = Quaternion.FromToRotation(r * Vector3.back, haciaAncla.normalized) * r;
+            }
+            b.raiz.rotation = r;
+        }
+
+        // Justo antes de dibujar, el visor actualiza la posición de los controles: re-aplicamos
+        // la rotación para que el temblor no vuelva a colarse.
+        void AlRenderizar()
+        {
+            if (!BastonesActivos || bastones == null) return;
+            foreach (var b in bastones) AplicarVisual(b);
+        }
+
+        Vector3 Punta(Baston b) => b.control.position + RotacionBaston(b) * new Vector3(0f, 0f, -b.largoConstruido);
+
+        bool Lanzar(Vector3 origen, Vector3 movimiento, out Vector3 punto, out Vector3 normal, out Collider tocado)
         {
             punto = normal = Vector3.zero;
+            tocado = null;
             float distancia = movimiento.magnitude;
             if (distancia < 1e-5f) return false;
             Vector3 dir = movimiento / distancia;
@@ -228,16 +299,19 @@ namespace SendaVR
                     mejor = h.distance;
                     punto = origen + dir * Mathf.Max(0f, h.distance - 0.002f);
                     normal = h.normal;
+                    tocado = h.collider;
                     encontrado = true;
                 }
             }
             return encontrado;
         }
 
-        bool Solapa(Vector3 p)
+        bool Solapa(Vector3 p, out Collider dentro)
         {
+            dentro = null;
             int n = Physics.OverlapSphereNonAlloc(p, cfg.radioPunta * 0.9f, solapes, ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < n; i++) if (Valido(solapes[i])) return true;
+            for (int i = 0; i < n; i++)
+                if (Valido(solapes[i])) { dentro = solapes[i]; return true; }
             return false;
         }
 
@@ -265,30 +339,48 @@ namespace SendaVR
             return suma / historialCantidad;
         }
 
+        // Cada vez que un bastón toca algo: vibración + una pisada (según la superficie: tierra, roca...)
         void Golpe(Baston b, float rapidez)
         {
-            if (Time.time - b.ultimoGolpe < 0.12f) return;
+            if (Time.time - b.ultimoGolpe < 0.15f) return;
             b.ultimoGolpe = Time.time;
 
             ModoCuartoVR.VibrarControl(b.control, Mathf.Clamp(0.15f + rapidez * 0.15f, 0.15f, 0.8f), 0.05f);
 
-            AudioClip clip = ElegirSonido();
+            AudioClip clip = ElegirSonido(b, out float volumenSuperficie);
             if (clip == null || b.audio == null) return;
+            b.ultimoClip = clip;
             b.audio.transform.position = b.ancla;
-            float vol = cfg.volumenBaston * Mathf.Clamp(0.35f + rapidez * 0.3f, 0.35f, 1f);
+            float vol = cfg.volumenBaston * volumenSuperficie * Mathf.Clamp(0.6f + rapidez * 0.25f, 0.6f, 1f);
             b.audio.pitch = UnityEngine.Random.Range(0.92f, 1.08f);
             b.audio.PlayOneShot(clip, vol);
         }
 
-        AudioClip ElegirSonido()
+        AudioClip ElegirSonido(Baston b, out float volumen)
         {
+            volumen = 1f;
+            AudioClip[] clips = null;
             if (cfg.sonidosBaston != null && cfg.sonidosBaston.Length > 0)
-                return cfg.sonidosBaston[UnityEngine.Random.Range(0, cfg.sonidosBaston.Length)];
-            if (jugador.superficies != null)
-                foreach (var s in jugador.superficies)
-                    if (s != null && s.pasos != null && s.pasos.Length > 0)
-                        return s.pasos[UnityEngine.Random.Range(0, s.pasos.Length)];
-            return null;
+                clips = cfg.sonidosBaston;
+            else
+            {
+                // Los mismos pasos del jugador, según lo que tocó la punta
+                var s = jugador.SuperficieEn(b.colliderTocado, b.ancla);
+                if (s != null && s.pasos != null && s.pasos.Length > 0)
+                {
+                    clips = s.pasos;
+                    volumen = Mathf.Max(0.3f, s.volumenCaminando);
+                }
+                else if (jugador.superficies != null)
+                    foreach (var otra in jugador.superficies)
+                        if (otra != null && otra.pasos != null && otra.pasos.Length > 0) { clips = otra.pasos; break; }
+            }
+            if (clips == null || clips.Length == 0) return null;
+
+            // No repetir el mismo sonido dos veces seguidas
+            int i = UnityEngine.Random.Range(0, clips.Length);
+            if (clips.Length > 1 && clips[i] == b.ultimoClip) i = (i + 1) % clips.Length;
+            return clips[i];
         }
 
         // ================================================================== Bastones (modelo)
@@ -311,7 +403,6 @@ namespace SendaVR
                     b.tocando = false;
                     reiniciar = true;
                 }
-                b.raiz.localRotation = Quaternion.Euler(cfg.anguloBaston, 0f, 0f);
             }
         }
 
@@ -342,7 +433,7 @@ namespace SendaVR
             audioGo.transform.SetParent(raiz, false);
             b.audio = audioGo.AddComponent<AudioSource>();
             b.audio.playOnAwake = false;
-            b.audio.spatialBlend = 1f;
+            b.audio.spatialBlend = 0.6f;   // en parte 3D (viene de la punta), pero siempre se escucha bien
             b.audio.minDistance = 0.5f;
             b.audio.maxDistance = 15f;
         }

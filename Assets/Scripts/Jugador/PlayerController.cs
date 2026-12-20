@@ -683,19 +683,27 @@ public class PlayerController : MonoBehaviour
         if (superficies == null || superficies.Length == 0) return null;
         if (!Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.down, out RaycastHit hit, 1.2f, ~0, QueryTriggerInteraction.Ignore))
             return superficies[0];
+        return SuperficieEn(hit.collider, hit.point);
+    }
 
-        // Terreno: buscar la capa de textura dominante bajo los pies
-        if (hit.collider is TerrainCollider)
+    /// <summary>Qué superficie (y qué sonidos) hay en ese punto. La usan también los bastones VR.</summary>
+    public SuperficiePasos SuperficieEn(Collider col, Vector3 punto)
+    {
+        if (superficies == null || superficies.Length == 0) return null;
+        if (col == null) return superficies[0];
+
+        // Terreno: buscar la capa de textura dominante en ese punto
+        if (col is TerrainCollider)
         {
-            var terreno = hit.collider.GetComponent<Terrain>();
-            TerrainLayer capa = terreno != null ? CapaDominante(terreno, hit.point) : null;
+            var terreno = col.GetComponent<Terrain>();
+            TerrainLayer capa = terreno != null ? CapaDominante(terreno, punto) : null;
             if (capa != null)
                 foreach (var s in superficies)
                     if (s.capasTerreno != null && System.Array.IndexOf(s.capasTerreno, capa) >= 0) return s;
         }
 
         // Otros objetos: por Physics Material
-        var mat = hit.collider.sharedMaterial;
+        var mat = col.sharedMaterial;
         if (mat != null)
             foreach (var s in superficies)
                 if (s.materialesFisicos != null && System.Array.IndexOf(s.materialesFisicos, mat) >= 0) return s;

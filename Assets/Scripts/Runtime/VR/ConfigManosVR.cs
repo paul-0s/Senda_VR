@@ -59,6 +59,8 @@ namespace SendaVR
         public float largoBaston = 1.15f;
         [Tooltip("Inclinación del bastón respecto al control (grados). Ajústalo hasta que se sienta natural.")]
         public float anguloBaston = -30f;
+        [Tooltip("Suavizado del bastón: más bajo = más suave (tiembla menos, pero sigue a la mano con un poco de retraso). 6–14 es un buen rango.")]
+        public float suavizadoBaston = 10f;
         [Tooltip("Tamaño de la punta que choca con el mundo (metros).")]
         public float radioPunta = 0.03f;
         [Tooltip("Fuerza extra al soltar (Gorilla Tag usa ~1.1).")]
